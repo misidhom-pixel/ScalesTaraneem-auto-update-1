@@ -672,6 +672,19 @@
     </div>
 </div>
 
+<!-- نافذة تغيير السلم داخل التحضير (بديل prompt) -->
+<div class="modal" id="prepKeyModal">
+    <div class="modal-content">
+        <h3 style="margin:0 0 10px 0">تغيير السلم داخل هذا التحضير</h3>
+        <label>اكتب السلم الجديد أو اتركه فارغاً للرجوع للأصلي:</label>
+        <input type="text" id="prepKeyInput">
+        <div class="modal-buttons">
+            <button class="btn-cancel" onclick="document.getElementById('prepKeyModal').style.display='none'">إلغاء</button>
+            <button class="btn-save" id="prepKeySave">حفظ</button>
+        </div>
+    </div>
+</div>
+
 <!-- نافذة عرض الكوردات الأساسية للسلم -->
 <div class="modal" id="chordsModal" style="z-index: 400;">
     <div class="modal-content" style="max-width: 330px; text-align: center;">
@@ -2220,9 +2233,15 @@
         if (!s) return;
 
         var currentKeyVal = cKey ? cKey : (s.key || "No Scale");
-        var newKey = prompt("تغيير السلم الموسيقي لهذه الترنيمة (داخل هذا التحضير فقط):\n\n(اكتب السلم الجديد أو اتركه فارغاً للرجوع للأصلي)", currentKeyVal);
-        
-        if (newKey !== null) {
+        var keyModal = document.getElementById('prepKeyModal');
+        var keyInput = document.getElementById('prepKeyInput');
+        keyInput.value = currentKeyVal;
+        keyModal.style.display = 'flex';
+        keyInput.focus();
+
+        document.getElementById('prepKeySave').onclick = function() {
+            var newKey = keyInput.value;
+            keyModal.style.display = 'none';
             var cleanedKey = newKey.trim();
             if (typeof item !== 'object' || item === null) {
                 item = { id: item };
@@ -2236,7 +2255,7 @@
             savePreparations();
             renderPreparationDetail(activePrepId);
             renderKeys();
-        }
+        };
     }
 
     function editActivePrepLyrics() {
@@ -2319,6 +2338,28 @@
             renderPreparationsList();
             renderKeys();
         }
+    }
+
+    function duplicatePrep(prepId) {
+        var index = -1;
+        for (var x = 0; x < preparations.length; x++) {
+            if (Number(preparations[x].id) === Number(prepId)) { index = x; break; }
+        }
+        if (index === -1) return;
+
+        // نسخة مستقلة بالكامل: أي تعديل فيها مش بيأثر على الأصل
+        var copy = JSON.parse(JSON.stringify(preparations[index]));
+        copy.id = Date.now() + Math.floor(Math.random() * 1000);
+        copy.title = preparations[index].title + ' (نسخة)';
+        delete copy.recordedDurationSeconds;
+
+        preparations.splice(index + 1, 0, copy);
+        savePreparations();
+        currentActivePrepItemIndex = null;
+        renderPreparationDetail(copy.id);
+        renderKeys();
+        // prompt() غير مدعومة في Electron، فبنستخدم نافذة تعديل الاسم
+        openPrepNameModal(copy.id);
     }
 
     function renderPreparationsList() {
@@ -2469,6 +2510,15 @@
         shareBtn.innerText = '📋 مشاركة الخدمة واتساب';
         shareBtn.onclick = function() { sharePrepAsText(prep.id); };
         controlDiv.appendChild(shareBtn);
+
+        var dupBtn = document.createElement('button');
+        dupBtn.className = 'load-more-btn';
+        dupBtn.style.padding = '10px';
+        dupBtn.style.margin = '0';
+        dupBtn.style.backgroundColor = '#16a085';
+        dupBtn.innerText = '📄 نسخ التحضير';
+        dupBtn.onclick = function() { duplicatePrep(prep.id); };
+        controlDiv.appendChild(dupBtn);
 
         var addActionsRow = document.createElement('div');
         addActionsRow.style.display = 'flex';
