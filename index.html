@@ -2054,15 +2054,21 @@
             var d = (k.pc - curKey.pc + 12) % 12;
             return d === 7 || d === 5;
         }
-        function byKey(test) {
-            return ordered.filter(function(x) { return test(recsParseKey(x.song.key)); });
+        // ترتيب عشوائي يميل بقوة للأقرب في الكلمات والموضوع
+        function byTopic(items) {
+            return items.map(function(x) {
+                return { item: x, k: Math.pow(Math.random(), 1 / Math.pow(x.lyr / 100 + 0.03, 4)) };
+            }).sort(function(a, b) { return b.k - a.k; }).map(function(x) { return x.item; });
         }
-        var byLyrics = ordered.filter(function(x) { return x.lyr >= 8; }).map(function(x) {
-            return { item: x, k: Math.pow(Math.random(), 1 / Math.pow(x.lyr / 100, 3)) };
-        });
-        byLyrics.sort(function(a, b) { return b.k - a.k; });
+        function byKey(test) {
+            return byTopic(ordered.filter(function(x) { return test(recsParseKey(x.song.key)); }));
+        }
+        // مجموعة الموضوع: لازم كمان يكون سلمها متوافق هارمونياً
+        var topicCompatible = byTopic(ordered.filter(function(x) {
+            return x.lyr >= 8 && recsKeyScore(curKey, recsParseKey(x.song.key)) >= 20;
+        }));
 
-        var groups = [byKey(isSame), byKey(isRelative), byKey(isFifth), byLyrics.map(function(x) { return x.item; })];
+        var groups = [byKey(isSame), byKey(isRelative), byKey(isFifth), topicCompatible];
         var used = {};
         var result = [];
         function take(source, count) {
