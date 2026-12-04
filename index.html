@@ -2031,7 +2031,7 @@
             // لازم يكون في صلة حقيقية (سلم قريب أو كلمات متشابهة)
             if (keyScore === 0 && lyrScore < 8) continue;
 
-            list.push({ song: s, score: total });
+            list.push({ song: s, score: total, lyr: lyrScore });
         }
 
         list.sort(function(a, b) { return b.score - a.score; });
@@ -2042,10 +2042,46 @@
             return { item: x, k: Math.pow(Math.random(), 1 / w) };
         });
         picked.sort(function(a, b) { return b.k - a.k; });
-        var result = picked.slice(0, 200).map(function(x) { return x.item; });
+        var ordered = picked.map(function(x) { return x.item; });
+        // لو الترنيمة الحالية بدون سلم: الترتيب العشوائي الموزون زي ما هو
+        if (!curKey) return ordered.slice(0, 200);
 
-        // ترتيب العرض: الأنسب الأول داخل الـ200 المختارين
-        result.sort(function(a, b) { return b.score - a.score; });
+        // كل صفحة (8): 2 نفس السلم + 2 النسيب + 2 الخامسة فوق/تحت + 2 تشابه الكلمات
+        function isSame(k) { return k && k.pc === curKey.pc && k.minor === curKey.minor; }
+        function isRelative(k) { return k && recsKeyScore(curKey, k) === 45; }
+        function isFifth(k) {
+            if (!k || k.minor !== curKey.minor) return false;
+            var d = (k.pc - curKey.pc + 12) % 12;
+            return d === 7 || d === 5;
+        }
+        function byKey(test) {
+            return ordered.filter(function(x) { return test(recsParseKey(x.song.key)); });
+        }
+        var byLyrics = ordered.filter(function(x) { return x.lyr >= 8; }).map(function(x) {
+            return { item: x, k: Math.pow(Math.random(), 1 / Math.pow(x.lyr / 100, 3)) };
+        });
+        byLyrics.sort(function(a, b) { return b.k - a.k; });
+
+        var groups = [byKey(isSame), byKey(isRelative), byKey(isFifth), byLyrics.map(function(x) { return x.item; })];
+        var used = {};
+        var result = [];
+        function take(source, count) {
+            while (count > 0 && source.length && result.length < 200) {
+                var x = source.shift();
+                if (used[x.song.id]) continue;
+                used[x.song.id] = true;
+                result.push(x);
+                count--;
+            }
+        }
+
+        var rest = ordered.slice();
+        while (result.length < 200 && result.length < ordered.length) {
+            var start = result.length;
+            groups.forEach(function(g) { take(g, 2); });
+            // لو مجموعة مفيهاش كفاية نكمل الصفحة من باقي الترانيم المناسبة
+            take(rest, 8 - (result.length - start));
+        }
         return result;
     }
 
